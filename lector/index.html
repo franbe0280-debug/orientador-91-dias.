@@ -2,9 +2,15 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2b3cc4">
 <title>Lector en voz alta</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lector">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
@@ -81,7 +87,7 @@ section.band+section.band{border-top:1px solid var(--line)}
 /* Lector */
 #reader{display:none}
 body.reading #home{display:none}body.reading #reader{display:block}
-.rtop{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:4px max(2vw,8px)}
+.rtop{position:sticky;top:0;padding-top:env(safe-area-inset-top)!important;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:4px max(2vw,8px)}
 .rtop .ttl{flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib{width:44px;display:inline-flex;align-items:center;justify-content:center}
 .ib:hover{background:var(--card)}
@@ -132,6 +138,9 @@ textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:
 .fld{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);font-size:16px}
 #toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;max-width:calc(100% - 24px);display:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #toast.on{display:block}
+.inst{display:none;align-items:center;gap:14px;background:var(--hl);color:#15182b;border-radius:16px;padding:12px 14px;margin-top:16px}
+.inst.on{display:flex}.inst img{width:48px;height:48px;border-radius:12px;flex:none}.inst div{flex:1;font-size:15px}.inst b{display:block;font-size:16px}
+.inst .btn{background:#15182b;color:#fff;border-color:#15182b}
 #busy{position:fixed;inset:0;z-index:40;background:rgba(10,12,25,.55);display:none;align-items:center;justify-content:center;padding:20px}
 #busy.on{display:flex}
 #busy div{background:var(--bg);border-radius:18px;padding:24px 26px;max-width:380px;text-align:center;font-weight:600}
@@ -149,6 +158,7 @@ textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:
         <div class="logo"><b></b>Lector en voz alta</div>
         <label class="btn" for="file" style="cursor:pointer"><svg class="i" viewBox="0 0 24 24"><path d="M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16h-2Zm-6 4v-5h2v3h10v-3h2v5H5Z"/></svg>Abrir archivo</label>
       </div>
+      <div class="inst" id="inst"><img src="icon-192.png" alt=""><div><b>Instala Lector en tu celular</b><span id="instTxt">Tendrás su icono en la pantalla de inicio y se abrirá como app, sin navegador.</span></div><button class="btn" id="instBtn">Instalar</button></div>
       <div class="hero" id="hero"></div>
     </div>
   </section>
@@ -619,6 +629,19 @@ $('#pasteForm').addEventListener('submit',e=>{e.preventDefault();const t=$('#pTe
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
 applySet();renderHome();search();
 if(location.hash==='#leer')history.replaceState(null,'',location.pathname);
+/* ---------- app instalable ---------- */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+let deferred=null;const inst=$('#inst');
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone)inst.classList.add('on')});
+addEventListener('appinstalled',()=>{inst.classList.remove('on');toast('¡Listo! Busca el icono «Lector» en tu pantalla de inicio.',5000)});
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+const inApp=/FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|wv\)/i.test(navigator.userAgent);
+if(!standalone&&(ios||inApp)){inst.classList.add('on');
+  $('#instTxt').textContent=inApp?'Estás dentro de otra app (Facebook, WhatsApp…). Pulsa ⋮ y elige «Abrir en Chrome»; allí aparecerá el botón Instalar.':'En Safari pulsa Compartir y luego «Agregar a pantalla de inicio».';
+  $('#instBtn').hidden=true}
+$('#instBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null;inst.classList.remove('on')}else toast('En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».',6000)};
 }
 </script>
 </body>
