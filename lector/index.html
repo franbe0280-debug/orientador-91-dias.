@@ -5,6 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2b3cc4">
 <title>Lector en voz alta</title>
+<script>
+/* Dentro del APK: la voz viene de Android (TextToSpeech) a través de window.LectorTTS. */
+if(window.LectorTTS){(function(){
+  const N=window.LectorTTS;let voices=[];const utts={};let seq=0;
+  const GV={'es-es':{eea:'f',eec:'f',eed:'m',eee:'f',eef:'m'},'es-us':{esc:'f',esd:'m',esf:'f',sfb:'f'},'en-us':{sfg:'f',iob:'f',iog:'f',iol:'m',iom:'m',tpc:'f',tpd:'m',tpf:'f'}};
+  let dn=null;try{dn=new Intl.DisplayNames(['es'],{type:'region'})}catch(e){}
+  function build(raw){const cnt={};return raw.map(v=>{const lang=v.lang.replace('_','-');const lc=lang.toLowerCase();
+      const code=(v.id.match(/-x-([a-z]{3})/)||[])[1];const g=(GV[lc]||{})[code]||'';
+      const reg=lang.split('-')[1];let region=reg;try{region=dn&&reg?dn.of(reg.toUpperCase()):reg}catch(e){}
+      const label=g==='f'?'Femenina':g==='m'?'Masculina':'Voz';const k=lc+label;cnt[k]=(cnt[k]||0)+1;
+      return {name:label+' '+cnt[k]+(region?' · '+region:'')+(v.net?' · Natural (internet)':''),lang:lang,voiceURI:v.id,localService:!v.net,default:false}})
+    .sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true}))}
+  function SSU(text){this.text=text;this.rate=1;this.pitch=1;this.voice=null;this.lang=''}
+  window.SpeechSynthesisUtterance=SSU;
+  const synth={speaking:false,pending:false,paused:false,onvoiceschanged:null,
+    getVoices(){return voices},
+    speak(u){const id='u'+(++seq);utts[id]=u;this.speaking=true;N.speak(id,String(u.text),u.voice?u.voice.voiceURI:'',u.lang||'',+u.rate||1,+u.pitch||1)},
+    cancel(){for(const k in utts)delete utts[k];this.speaking=false;N.stop()},
+    pause(){this.cancel()},resume(){}};
+  try{Object.defineProperty(window,'speechSynthesis',{configurable:true,get:()=>synth})}catch(e){}
+  window.__ttsEvent=(id,type,a,b)=>{
+    if(type==='voices'){try{voices=build(JSON.parse(a))}catch(e){}synth.onvoiceschanged&&synth.onvoiceschanged();return}
+    const u=utts[id];if(!u)return;
+    if(type==='start')u.onstart&&u.onstart({});
+    else if(type==='word')u.onboundary&&u.onboundary({name:'word',charIndex:a,charLength:b});
+    else if(type==='end'||type==='error'){delete utts[id];synth.speaking=Object.keys(utts).length>0;
+      if(type==='end')u.onend&&u.onend({});else u.onerror&&u.onerror({error:a})}};
+  try{voices=build(JSON.parse(N.voices()||'[]'))}catch(e){}
+  try{Object.defineProperty(navigator,'wakeLock',{configurable:true,value:{request:()=>{N.keepOn(true);return Promise.resolve({release(){N.keepOn(false);return Promise.resolve()}})}}})}catch(e){}
+  document.documentElement.classList.add('apk');
+})()}
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -158,7 +190,7 @@ textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:
         <div class="logo"><b></b>Lector en voz alta</div>
         <label class="btn" for="file" style="cursor:pointer"><svg class="i" viewBox="0 0 24 24"><path d="M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16h-2Zm-6 4v-5h2v3h10v-3h2v5H5Z"/></svg>Abrir archivo</label>
       </div>
-      <div class="inst" id="inst"><img src="icon-192.png" alt=""><div><b>Instala Lector en tu celular</b><span id="instTxt">Tendrás su icono en la pantalla de inicio y se abrirá como app, sin navegador.</span></div><button class="btn" id="instBtn">Instalar</button></div>
+      <div class="inst" id="inst"><img src="icon-192.png" alt=""><div><b>Instala Lector en tu celular</b><span id="instTxt">Tendrás su icono en la pantalla de inicio y se abrirá como app, sin navegador.</span></div><button class="btn" id="instBtn">Instalar</button><a class="btn" id="apkBtn" hidden href="https://github.com/franbe0280-debug/orientador-91-dias./releases/download/lector/Lector.apk">Descargar</a></div>
       <div class="hero" id="hero"></div>
     </div>
   </section>
@@ -256,6 +288,7 @@ textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:
       <div id="voices" class="vl"></div>
       <label class="ck"><input type="checkbox" id="allV"> Mostrar voces de todos los idiomas</label>
       <p class="mute" style="margin:0;font-size:14px">Las voces marcadas <span class="tag">Natural</span> suenan más humanas. Edge y Chrome traen las mejores; en el celular puedes añadir voces en Ajustes › Texto a voz.</p>
+      <button class="btn" id="ttsSet" hidden>Instalar más voces de Android</button>
     </div>
   </div>
 </dialog>
@@ -385,15 +418,16 @@ async function addBook(b,autoplay){
 async function importFile(f){
   if(!f)return;const n=f.name.toLowerCase();const title=f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ');
   try{busy('Abriendo «'+title+'»…');const buf=await f.arrayBuffer();let r;
-    if(n.endsWith('.epub'))r=await parseEpub(buf);
-    else if(n.endsWith('.pdf'))r=await parsePdf(buf);
+    const sig=new Uint8Array(buf.slice(0,4));const isZip=sig[0]===0x50&&sig[1]===0x4b,isPdf=sig[0]===0x25&&sig[1]===0x50&&sig[2]===0x44&&sig[3]===0x46;
+    if(n.endsWith('.epub')||isZip)r=await parseEpub(buf);
+    else if(n.endsWith('.pdf')||isPdf)r=await parsePdf(buf);
     else if(/\.html?$/.test(n))r={paras:htmlParas(await decodeText(buf))};
     else r={paras:plainParas(await decodeText(buf))};
     busy();await addBook({id:'f'+Date.now(),title:r.title||title,author:r.author||'',lang:r.lang||guessLang(r.paras),paras:r.paras},true);
   }catch(e){busy();toast('No pude abrir el archivo: '+e.message)}
 }
-function guessLang(paras){const s=paras.slice(0,60).join(' ').toLowerCase();const c=w=>(s.match(new RegExp('\\b('+w+')\\b','g'))||[]).length;
-  const sc={es:c('el|la|que|de|los|las|y|en|por|con'),en:c('the|and|of|to|is|that|with|was'),pt:c('não|uma|que|de|os|com|ele|ela|é'),fr:c('le|les|des|et|est|une|que|dans'),it:c('il|che|della|non|una|sono|gli'),de:c('der|die|und|das|nicht|ist|ein')};
+function guessLang(paras){const s=paras.slice(0,60).join(' ').toLowerCase();const c=w=>(s.match(new RegExp('(^|[^\\p{L}])('+w+')(?![\\p{L}])','gu'))||[]).length;
+  const sc={es:c('el|la|los|las|y|en|por|con|es|un|una|del|se|su|al|como|para|pero|está|muy|hola|aquí|qué|yo'),en:c('the|and|of|to|is|that|with|was|it|you|he|she|this'),pt:c('não|uma|os|com|ele|ela|é|em|do|da|você|muito|são'),fr:c('le|les|des|et|est|une|dans|il|je|vous|pas|du|au'),it:c('il|che|della|non|sono|gli|di|per|è|questo|anche'),de:c('der|die|und|das|nicht|ist|ein|ich|sie|mit|zu')};
   return Object.entries(sc).sort((a,b)=>b[1]-a[1])[0][0]}
 
 function renderHome(){
@@ -630,17 +664,18 @@ if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
 applySet();renderHome();search();
 if(location.hash==='#leer')history.replaceState(null,'',location.pathname);
 /* ---------- app instalable ---------- */
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+const APK=!!window.LectorTTS;
+if(!APK&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const standalone=APK||matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 let deferred=null;const inst=$('#inst');
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone)inst.classList.add('on')});
+const android=/android/i.test(navigator.userAgent),ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+if(APK){$('#ttsSet').hidden=false;$('#ttsSet').onclick=()=>window.LectorTTS.ttsSettings()}
+else if(android){inst.classList.add('on');$('#instBtn').hidden=true;$('#apkBtn').hidden=false;
+  $('#instTxt').textContent='Descarga Lector.apk e instálalo: tendrás el icono en tu celular y se abrirá como app, sin navegador.'}
+else if(ios&&!standalone){inst.classList.add('on');$('#instBtn').hidden=true;$('#instTxt').textContent='En Safari pulsa Compartir y luego «Agregar a pantalla de inicio».'}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone&&!android)inst.classList.add('on')});
 addEventListener('appinstalled',()=>{inst.classList.remove('on');toast('¡Listo! Busca el icono «Lector» en tu pantalla de inicio.',5000)});
-const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-const inApp=/FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|wv\)/i.test(navigator.userAgent);
-if(!standalone&&(ios||inApp)){inst.classList.add('on');
-  $('#instTxt').textContent=inApp?'Estás dentro de otra app (Facebook, WhatsApp…). Pulsa ⋮ y elige «Abrir en Chrome»; allí aparecerá el botón Instalar.':'En Safari pulsa Compartir y luego «Agregar a pantalla de inicio».';
-  $('#instBtn').hidden=true}
 $('#instBtn').onclick=async()=>{if(deferred){deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null;inst.classList.remove('on')}else toast('En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».',6000)};
 }
 </script>

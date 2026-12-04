@@ -1,0 +1,29 @@
+name: App Android de Lector
+on:
+  push:
+    branches: [main]
+    paths: ['lector/**', 'android/**', '.github/workflows/lector-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copiar la app web dentro del APK
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp lector/index.html lector/*.png android/app/src/main/assets/www/
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Compilar
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: Publicar el APK
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Lector.apk
+          gh release delete lector --yes --cleanup-tag || true
+          gh release create lector Lector.apk --title "Lector para Android" --notes "Descarga Lector.apk en tu celular e instálalo. Versión ${{ github.run_number }}."

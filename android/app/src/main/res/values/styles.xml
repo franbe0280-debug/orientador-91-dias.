@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lector_blue">#2B3CC4</color>
+    <style name="Lector" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/lector_blue</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowBackground">@color/lector_blue</item>
+    </style>
+</resources>
