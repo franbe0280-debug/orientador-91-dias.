@@ -321,6 +321,7 @@ const saveSet=()=>LS.set('set',S);
 let lib=LS.get('lib',[]);
 const saveLib=()=>LS.set('lib',lib);
 const synth=window.speechSynthesis;
+const NATIVE=window.LectorTTS&&typeof window.LectorTTS.read==='function'?window.LectorTTS:null;
 const SPEEDS=[0.75,0.9,1,1.25,1.5,1.75,2];
 const TOPICS=[['','Populares'],['adventure','Aventura'],['love','Romance'],['detective','Misterio'],['horror','Terror'],['science fiction','Ciencia ficción'],['fantasy','Fantasía'],['poetry','Poesía'],['drama','Teatro'],['short stories','Cuentos'],['children','Infantil'],['humor','Humor'],['history','Historia'],['biography','Biografías'],['philosophy','Filosofía'],['mythology','Mitología'],['travel','Viajes'],['war','Guerra'],['science','Ciencia'],['religion','Religión'],['psychology','Psicología']];
 
@@ -524,6 +525,7 @@ function renderPara(i){
 function wIdx(c){let lo=0,hi=words.length-1,r=0;while(lo<=hi){const m=(lo+hi)>>1;if(words[m]<=c){r=m;lo=m+1}else hi=m-1}return r}
 function sIdx(c){const k=sents.findIndex(s=>c<s.b);return k<0?sents.length-1:k}
 function mark(p,c,noScroll){
+  if(!B||!(p>=0&&p<B.paras.length))return;
   renderPara(p);pos={p,c};
   const w=wordEls[wIdx(c)],s=sentEls[sIdx(c)];
   if(onW!==w){onW&&onW.classList.remove('on');w&&w.classList.add('on');onW=w}
@@ -535,12 +537,13 @@ let lastProg=0;
 function updProg(){const now=Date.now();if(now-lastProg<400)return;lastProg=now;$('#seek').value=pos.p;$('#pct').textContent=Math.round(pos.p/Math.max(1,B.paras.length-1)*100)+'%'}
 let saveT;
 function saveSoon(){if(!saveT)saveT=setTimeout(save,1200)}
-function save(){clearTimeout(saveT);saveT=null;if(!B)return;const e=entry(B.id);if(e){e.p=pos.p;e.c=pos.c;e.t=Date.now();saveLib()}}
+function save(){clearTimeout(saveT);saveT=null;if(!B)return;const e=entry(B.id);if(e){e.p=pos.p;e.c=pos.c;e.t=e.pt=Date.now();saveLib()}}
 function stopEst(){if(est){clearInterval(est);est=null}}
 function speakFrom(p,c){
   const g=++gen;stopEst();
   while(p<B.paras.length&&!B.paras[p].trim()){p++;c=0}
   if(p>=B.paras.length){setPlaying(false);mark(B.paras.length-1,0,true);toast('¡Terminaste el libro!');return}
+  if(NATIVE){renderPara(p);const wi=wIdx(c);if(words[wi]<=c)c=words[wi];mark(p,c);const nv=curVoice();NATIVE.read(p,c,nv?nv.voiceURI:'',nv?nv.lang:curLang(),S.rate,S.pitch);return}
   renderPara(p);const k=sIdx(c);const s=sents[k];if(c<s.a)c=s.a;
   const wi=wIdx(c);if(words[wi]>=s.a&&words[wi]<=c)c=words[wi];
   const text=B.paras[p].slice(c,s.b);
@@ -579,8 +582,14 @@ function stepSent(dir){
 
 async function openBook(id,autoplay){
   const b=await getBook(id);if(!b){toast('No encontré ese libro en este dispositivo.');lib=lib.filter(x=>x.id!==id);saveLib();renderHome();return}
-  pause();B=b;curPara=-1;onW=onS=null;S.lang=b.lang;saveSet();
-  const e=entry(id)||{p:0,c:0};if(e){e.t=Date.now();saveLib()}
+  let np=null;if(NATIVE){try{np=JSON.parse(NATIVE.nowPlaying()||'null')}catch(x){}}
+  const same=!!(np&&np.id===id&&np.playing);
+  if(!same)pause();B=b;curPara=-1;onW=onS=null;S.lang=b.lang;saveSet();
+  const e=entry(id)||{p:0,c:0};
+  if(NATIVE){if(!NATIVE.hasBook(id))NATIVE.setBook(id,b.title,JSON.stringify(b.paras));
+    let sp=null;try{sp=JSON.parse(NATIVE.getPos(id)||'null')}catch(x){}
+    if(same){e.p=np.p;e.c=np.c}else if(sp&&sp.t>(e.pt||0)){e.p=sp.p;e.c=sp.c}}
+  e.t=Date.now();saveLib();
   $('#rTitle').textContent=b.title;document.title=b.title+' · Lector';
   textEl.innerHTML=b.paras.map((t,i)=>'<p data-i="'+i+'"'+(isHead(t)?' class="h"':'')+'>'+esc(t)+'</p>').join('');
   const sk=$('#seek');sk.max=Math.max(0,b.paras.length-1);
@@ -588,9 +597,23 @@ async function openBook(id,autoplay){
   const p=Math.min(e.p||0,b.paras.length-1);
   lastProg=0;mark(p,e.c||0,true);paraEl(p).scrollIntoView({block:'center'});
   renderVoices();showVoice();
-  if(autoplay)play();else if(e.p||e.c)toast('Retomas donde quedaste. Pulsa ▶ para escuchar.');
+  if(same)setPlaying(true);else if(autoplay)play();else if(e.p||e.c)toast('Retomas donde quedaste. Pulsa ▶ para escuchar.');
 }
 function closeBook(){pause();save();B=null;document.body.classList.remove('reading');document.title='Lector en voz alta';renderHome();if(location.hash==='#leer')history.back()}
+
+/* ---------- lectura nativa en segundo plano (APK) ---------- */
+window.__lectorEvt=(type,d)=>{
+  if(!B||(d&&d.id&&d.id!==B.id))return;
+  if(type==='word'){if(!playing)setPlaying(true);mark(d.p,d.c)}
+  else if(type==='state'){setPlaying(!!d.playing);if(!d.playing)mark(d.p,d.c,true)}
+  else if(type==='end'){setPlaying(false);toast('¡Terminaste el libro!')}
+};
+window.__lectorSync=()=>{
+  if(!NATIVE)return;let np=null;try{np=JSON.parse(NATIVE.nowPlaying()||'null')}catch(x){}
+  if(!np||!np.id)return;
+  if(B&&np.id===B.id){mark(np.p,np.c);setPlaying(!!np.playing)}
+  else if(!B&&np.playing&&entry(np.id))openBook(np.id,false);
+};
 
 /* ---------- ajustes visibles ---------- */
 function applySet(){
@@ -662,6 +685,7 @@ $('#pasteForm').addEventListener('submit',e=>{e.preventDefault();const t=$('#pTe
   addBook({id:'t'+Date.now(),title:$('#pTitle').value.trim()||clean(t).slice(0,40)+'…',author:'Texto pegado',lang:guessLang(paras),paras},true);$('#pText').value='';$('#pTitle').value=''});
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
 applySet();renderHome();search();
+if(NATIVE)setTimeout(()=>window.__lectorSync(),400);
 if(location.hash==='#leer')history.replaceState(null,'',location.pathname);
 /* ---------- app instalable ---------- */
 const APK=!!window.LectorTTS;
