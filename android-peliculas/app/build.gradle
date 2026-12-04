@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.github.cine'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.franbe.cine'
+        minSdk 24
+        targetSdk 34
+        versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName = '1.' + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+    signingConfigs {
+        app { storeFile file('lector.keystore'); storePassword 'lectorapp'; keyAlias 'lector'; keyPassword 'lectorapp' }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.app }
+        debug { signingConfig signingConfigs.app }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.11.0' }

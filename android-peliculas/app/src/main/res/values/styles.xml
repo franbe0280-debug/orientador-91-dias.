@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cine_bg">#140F1C</color>
+    <style name="Cine" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/cine_bg</item>
+        <item name="android:navigationBarColor">@color/cine_bg</item>
+        <item name="android:windowBackground">@color/cine_bg</item>
+    </style>
+</resources>
