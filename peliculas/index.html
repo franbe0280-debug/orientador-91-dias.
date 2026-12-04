@@ -125,15 +125,16 @@ video{width:100%;max-height:70vh;background:#000;display:block}
 <header><div class="wrap hb">
   <div class="logo"><i></i><span>Cine en casa</span></div>
   <div class="tabs" role="tablist">
-    <button role="tab" id="tFree" aria-selected="true">Ver gratis</button>
+    <button role="tab" id="tRec" aria-selected="true">Gratis</button>
+    <button role="tab" id="tFree" aria-selected="false">Clásicos</button>
     <button role="tab" id="tExp" aria-selected="false">Explorar</button>
   </div>
 </div></header>
 
 <main id="vFree">
   <div class="marq"><div class="wrap">
-    <h1>Películas gratis, legales y sin anuncios</h1>
-    <p>Miles de clásicos de dominio público del Internet Archive: terror, cine negro, comedia, ciencia ficción, westerns, dibujos animados y documentales. Si dejas una película a medias, sigue desde el mismo minuto.</p>
+    <h1>Clásicos gratis, sin anuncios</h1>
+    <p>Miles de clásicos de dominio público del Internet Archive que se ven aquí mismo: terror, cine negro, comedia, ciencia ficción, westerns, dibujos animados y documentales. Si dejas una película a medias, sigue desde el mismo minuto. ¿Buscas algo reciente? Mira la pestaña «Gratis».</p>
     <div class="bulbs"></div>
     <div class="apk" id="apk" hidden><img src="icon-192.png" alt=""><div><b>Instala Cine en tu celular</b>Ábrela con su icono, sin navegador.</div><a class="btn pri" href="https://github.com/franbe0280-debug/orientador-91-dias./releases/download/cine/Cine.apk">Descargar</a></div>
   </div></div>
@@ -155,8 +156,8 @@ video{width:100%;max-height:70vh;background:#000;display:block}
 
 <main id="vExp" hidden>
   <div class="marq"><div class="wrap">
-    <h1>Todo el cine y las series</h1>
-    <p>Busca cualquier título y mira de qué trata, quién actúa, su tráiler, la puntuación del público y en qué plataforma puedes verlo.</p>
+    <h1 id="eH1">Todo el cine y las series</h1>
+    <p id="eP">Busca cualquier título y mira de qué trata, quién actúa, su tráiler, la puntuación del público y en qué plataforma puedes verlo.</p>
     <div class="bulbs"></div>
   </div></div>
   <div class="wrap">
@@ -176,6 +177,8 @@ video{width:100%;max-height:70vh;background:#000;display:block}
         <input id="eq" type="search" placeholder="Buscar película o serie" aria-label="Buscar película o serie">
         <select id="eType" aria-label="Tipo"><option value="movie">Películas</option><option value="tv">Series</option></select>
         <select id="eReg" aria-label="País para plataformas"></select>
+        <select id="eYear" aria-label="Desde el año"><option value="2020">Desde 2020</option><option value="2015">Desde 2015</option><option value="2010">Desde 2010</option><option value="2000">Desde 2000</option><option value="">Cualquier año</option></select>
+        <select id="eProv" aria-label="Plataforma gratuita"><option value="">Todas las apps gratis</option></select>
         <button class="btn pri" type="submit">Buscar</button>
       </form>
       <div class="chips" id="eChips"></div>
@@ -321,18 +324,34 @@ const IMG=(p,s)=>p?'https://image.tmdb.org/t/p/'+s+p:'';
 function tmdb(path,params){const p=new URLSearchParams(Object.assign({language:'es-MX'},params||{}));const bearer=key.length>60;if(!bearer)p.set('api_key',key);
   return getJSON('https://api.themoviedb.org/3/'+path+'?'+p,bearer?{headers:{Authorization:'Bearer '+key,accept:'application/json'}}:undefined)}
 function eChips(){const G=$('#eType').value==='tv'?TG:MG;$('#eChips').innerHTML=G.map(([k,t])=>'<button class="chip" data-eg="'+k+'" aria-pressed="'+(k===eGenre)+'">'+t+'</button>').join('')}
-function showExp(){const ok=!!key;$('#setup').hidden=ok;$('#expMain').hidden=!ok;if(ok&&!eItems.length){eChips();eLoad()}}
+let freeMode=true,provFor='';
+async function loadProv(){const type=$('#eType').value,reg=$('#eReg').value,k=type+reg;if(provFor===k)return;provFor=k;
+  const sel=$('#eProv');sel.innerHTML='<option value="">Todas las apps gratis</option>';
+  try{const d=await tmdb('watch/providers/'+type,{watch_region:reg});
+    const F=/vix|pluto|tubi|plex|youtube|canela|runtime|freevee|roku|filmrise|rakuten tv|kanopy|cine\.ar|retina|mercado play|pantaya|crackle|filmzie|popcornflix|darkmatter|shout|curiosity/i;
+    (d.results||[]).filter(p=>F.test(p.provider_name)).sort((a,b)=>a.display_priority-b.display_priority).forEach(p=>{const o=document.createElement('option');o.value=p.provider_id;o.textContent=p.provider_name;sel.appendChild(o)})}catch(e){}}
+function showExp(){const ok=!!key;$('#setup').hidden=ok;$('#expMain').hidden=!ok;
+  $('#eYear').hidden=$('#eProv').hidden=!freeMode;
+  $('#eH1').textContent=freeMode?'Películas y series recientes, gratis':'Todo el cine y las series';
+  $('#eP').textContent=freeMode?'Títulos modernos que puedes ver gratis y legalmente en tu país, en apps con anuncios como ViX, Pluto TV, Tubi, Plex o YouTube. Toca uno para ver de qué trata y en qué app está.':'Busca cualquier título y mira de qué trata, quién actúa, su tráiler, la puntuación del público y en qué plataforma puedes verlo.';
+  if(ok){if(freeMode)loadProv();eChips();eLoad()}}
 async function eLoad(more){
   const g=$('#eGrid'),type=$('#eType').value,q=$('#eq').value.trim();
   if(!more){ePage=1;eItems=[];g.innerHTML='<div class="state">Cargando…</div>'}
   $('#eMore').hidden=true;
   let path,params={page:ePage},title;
   if(q){path='search/'+type;params.query=q;title='Resultados para «'+q+'»'}
+  else if(freeMode){path='discover/'+type;const reg=$('#eReg').value;const yr=$('#eYear').value;
+    Object.assign(params,{watch_region:reg,with_watch_monetization_types:'free|ads',sort_by:'popularity.desc'});
+    if(yr)params[type==='tv'?'first_air_date.gte':'primary_release_date.gte']=yr+'-01-01';
+    if(eGenre)params.with_genres=eGenre;if($('#eProv').value)params.with_watch_providers=$('#eProv').value;
+    const rn=(REG.find(r=>r[0]===reg)||[,reg])[1];const gn=eGenre?' · '+(($('#eChips [aria-pressed=true]')||{}).textContent||''):'';
+    title=(type==='tv'?'Series':'Películas')+' gratis en '+rn+gn}
   else if(eGenre){path='discover/'+type;params.with_genres=eGenre;params.sort_by='popularity.desc';params['vote_count.gte']=50;title=($('#eChips [aria-pressed=true]')||{}).textContent||'Género'}
   else{path='trending/'+type+'/week';title=type==='tv'?'Series en tendencia esta semana':'Películas en tendencia esta semana'}
   $('#eTitle').textContent=title;
   try{const d=await tmdb(path,params);eItems=eItems.concat(d.results||[]);
-    if(!eItems.length){g.innerHTML='<div class="state">Sin resultados. Prueba con otro nombre.</div>';return}
+    if(!eItems.length){g.innerHTML='<div class="state">'+(freeMode&&!q?'No hay títulos gratis con esos filtros en este país. Prueba con otro año, género, app o país.':'Sin resultados. Prueba con otro nombre.')+'</div>';return}
     g.innerHTML=eItems.map((x,i)=>{const t=x.title||x.name;const y=(x.release_date||x.first_air_date||'').slice(0,4);
       return '<button class="pc" data-ei="'+i+'">'+poster(t,IMG(x.poster_path,'w342'),y,0).replace('</div>',(x.vote_average?'<span class="bdg r">★ '+x.vote_average.toFixed(1)+'</span>':'')+'</div>')+'<span class="t">'+esc(t)+'</span></button>'}).join('');
     $('#eMore').hidden=ePage>=(d.total_pages||1);
@@ -347,7 +366,7 @@ async function details(x){
     const dur=d.runtime?Math.floor(d.runtime/60)+' h '+d.runtime%60+' min':d.number_of_seasons?d.number_of_seasons+' temporada'+(d.number_of_seasons>1?'s':''):'';
     const vids=(d.videos&&d.videos.results||[]).filter(v=>v.site==='YouTube');const tr=vids.find(v=>v.type==='Trailer'&&v.iso_639_1==='es')||vids.find(v=>v.type==='Trailer')||vids[0];
     const wp=(d['watch/providers']&&d['watch/providers'].results||{})[reg];
-    const grp=[['flatrate','Incluida en suscripción'],['free','Gratis'],['ads','Gratis con anuncios'],['rent','Alquiler'],['buy','Compra']];
+    const grp=[['free','Gratis'],['ads','Gratis con anuncios'],['flatrate','Incluida en suscripción'],['rent','Alquiler'],['buy','Compra']];
     const regName=(REG.find(r=>r[0]===reg)||[,reg])[1];
     const prov=wp?grp.filter(([k])=>wp[k]&&wp[k].length).map(([k,n])=>'<div><h3>'+n+'</h3><div class="logos">'+wp[k].map(p=>'<span><img src="'+esc(IMG(p.logo_path,'w92'))+'" alt="" onerror="this.remove()">'+esc(p.provider_name)+'</span>').join('')+'</div></div>').join(''):'';
     const cast=(d.credits&&d.credits.cast||[]).slice(0,12);
@@ -365,8 +384,11 @@ function openDlg(){const d=$('#dlg');if(!d.open){d.showModal();pushLayer('ficha'
 $('#dlg').addEventListener('cancel',e=>{e.preventDefault();popLayer()});
 
 /* ================= eventos ================= */
-function tab(exp){$('#tFree').setAttribute('aria-selected',!exp);$('#tExp').setAttribute('aria-selected',exp);$('#vFree').hidden=exp;$('#vExp').hidden=!exp;LS.set('tab',exp?'exp':'free');if(exp)showExp();scrollTo(0,0)}
-$('#tFree').onclick=()=>tab(false);$('#tExp').onclick=()=>tab(true);
+function tab(t){if(t===true)t='exp';if(t===false)t='free';
+  $('#tRec').setAttribute('aria-selected',t==='rec');$('#tFree').setAttribute('aria-selected',t==='free');$('#tExp').setAttribute('aria-selected',t==='exp');
+  $('#vFree').hidden=t!=='free';$('#vExp').hidden=t==='free';LS.set('tab2',t);
+  if(t!=='free'){const fm=t==='rec';if(fm!==freeMode){freeMode=fm;eGenre=0;$('#eq').value='';eItems=[]}showExp()}scrollTo(0,0)}
+$('#tRec').onclick=()=>tab('rec');$('#tFree').onclick=()=>tab('free');$('#tExp').onclick=()=>tab('exp');
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.fc!==undefined){fCat=d.fc;document.querySelectorAll('[data-fc]').forEach(c=>c.setAttribute('aria-pressed',c===b));fSearch()}
@@ -392,13 +414,15 @@ $('#keyForm').addEventListener('submit',async e=>{e.preventDefault();const k=$('
   key=k;try{await tmdb('configuration');LS.set('tmdb',k);eItems=[];showExp();toast('¡Explorador activado!')}catch(err){key='';toast(err.auth?'TMDB rechazó la clave. Revisa que esté completa.':'No se pudo comprobar la clave. Revisa tu conexión.',5000)}});
 $('#keyReset').onclick=()=>{key='';LS.set('tmdb','');eItems=[];$('#keyIn').value='';showExp()};
 $('#eForm').addEventListener('submit',e=>{e.preventDefault();eGenre=0;document.querySelectorAll('[data-eg]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.eg==='0'));eLoad()});
-$('#eType').onchange=()=>{LS.set('etype',$('#eType').value);eGenre=0;eChips();eLoad()};
-$('#eReg').onchange=()=>LS.set('reg',$('#eReg').value);
+$('#eType').onchange=()=>{LS.set('etype',$('#eType').value);eGenre=0;eChips();if(freeMode)loadProv();eLoad()};
+$('#eReg').onchange=()=>{LS.set('reg',$('#eReg').value);if(freeMode){loadProv();eLoad()}};
+$('#eYear').value=LS.get('eyear','2015');$('#eYear').onchange=()=>{LS.set('eyear',$('#eYear').value);eLoad()};
+$('#eProv').onchange=()=>eLoad();
 $('#eMore').onclick=()=>{ePage++;eLoad(true)};
 if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 if(location.host!=='appassets.androidplatform.net'&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(/android/i.test(navigator.userAgent)&&location.host!=='appassets.androidplatform.net')$('#apk').hidden=false;
-renderCW();fSearch();if(LS.get('tab','free')==='exp')tab(true);
+renderCW();fSearch();tab(LS.get('tab2','rec'));
 }
 </script>
 </body>
